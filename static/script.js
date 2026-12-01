@@ -59,15 +59,135 @@
     bubble.className = "bubble";
     bubble.textContent = text;
 
+    const messageBody = document.createElement("div");
+    messageBody.className = "message-body";
+    messageBody.append(bubble, createMessageActions(row, bubble));
+
     const meta = document.createElement("div");
     meta.className = "meta";
     meta.textContent = timeNow();
 
-    content.append(bubble, meta);
+    const actionStatus = document.createElement("div");
+    actionStatus.className = "action-status";
+    actionStatus.setAttribute("aria-live", "polite");
+
+    content.append(messageBody, meta, actionStatus);
     row.appendChild(content);
     chat.appendChild(row);
     scrollToBottom();
     return row;
+  }
+
+  function createMessageActions(row, bubble) {
+    const dropdown = document.createElement("div");
+    dropdown.className = "dropdown message-actions";
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "message-menu-btn btn btn-sm";
+    toggle.setAttribute("aria-label", "Message actions");
+    toggle.setAttribute("data-bs-toggle", "dropdown");
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.innerHTML =
+      '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">' +
+      '<circle cx="12" cy="5" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle>' +
+      '<circle cx="12" cy="19" r="1.7"></circle></svg>';
+
+    const menu = document.createElement("div");
+    menu.className = "dropdown-menu";
+    menu.setAttribute("aria-label", "Message actions");
+
+    [
+      ["edit", "Edit"],
+      ["delete", "Delete"],
+      ["copy", "Copy"],
+    ].forEach(([action, label]) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "dropdown-item";
+      item.dataset.messageAction = action;
+      item.textContent = label;
+      menu.appendChild(item);
+    });
+
+    menu.addEventListener("click", (event) => {
+      const item = event.target.closest("[data-message-action]");
+      if (!item) return;
+
+      if (item.dataset.messageAction === "delete") {
+        row.remove();
+      } else if (item.dataset.messageAction === "edit") {
+        editMessage(row, bubble);
+      } else if (item.dataset.messageAction === "copy") {
+        copyMessage(row, bubble);
+      }
+    });
+
+    dropdown.append(toggle, menu);
+    return dropdown;
+  }
+
+  function editMessage(row, bubble) {
+    if (row.querySelector(".message-editor")) return;
+
+    const content = row.querySelector(".content");
+    const messageBody = row.querySelector(".message-body");
+    const editor = document.createElement("textarea");
+    editor.className = "message-editor";
+    editor.value = bubble.textContent;
+    editor.rows = Math.max(2, Math.min(8, Math.ceil(editor.value.length / 50)));
+    editor.addEventListener("input", () => editor.setCustomValidity(""));
+
+    const controls = document.createElement("div");
+    controls.className = "edit-controls";
+
+    const saveButton = document.createElement("button");
+    saveButton.type = "button";
+    saveButton.className = "edit-save-btn";
+    saveButton.textContent = "Save";
+
+    const cancelButton = document.createElement("button");
+    cancelButton.type = "button";
+    cancelButton.className = "edit-cancel-btn";
+    cancelButton.textContent = "Cancel";
+
+    function finishEdit(save) {
+      const updatedText = editor.value.trim();
+      if (save && !updatedText) {
+        editor.setCustomValidity("Message cannot be empty.");
+        editor.reportValidity();
+        return;
+      }
+      editor.setCustomValidity("");
+      if (save) bubble.textContent = updatedText;
+      editor.replaceWith(bubble);
+      controls.remove();
+    }
+
+    saveButton.addEventListener("click", () => finishEdit(true));
+    cancelButton.addEventListener("click", () => finishEdit(false));
+    controls.append(saveButton, cancelButton);
+    bubble.replaceWith(editor);
+    content.appendChild(controls);
+    editor.focus();
+  }
+
+  function copyMessage(row, bubble) {
+    const status = row.querySelector(".action-status");
+    if (!navigator.clipboard || !navigator.clipboard.writeText) {
+      status.textContent = "Clipboard access is unavailable in this browser.";
+      return;
+    }
+
+    navigator.clipboard.writeText(bubble.textContent).then(
+      () => {
+        status.textContent = "Message copied.";
+      },
+      (error) => {
+        console.error("Could not copy chat message.", error);
+        status.textContent = "Could not copy message. Check clipboard permissions.";
+      }
+    );
   }
 
   function showTyping() {
